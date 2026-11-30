@@ -39,7 +39,7 @@ Check branch, dirty state and concurrent use on both checkouts. Follow the priva
 
 Start the on-demand container using the launcher recorded in ignored `LOCAL.md`. The development image is defined in `.devcontainer/Dockerfile`. It has no Docker socket or host home mount. GraphRelay has no Playwright dependency; do not copy browser-install commands from sibling apps without adding a deliberate supported browser setup.
 
-On a fresh checkout, copy [the example](.devcontainer/devcontainer.json.example) to the ignored `.devcontainer/devcontainer.json` and open it with a Dev Container client on the Docker host. Keep host launcher details in `LOCAL.md`. The example uses a disposable dependency volume. For an existing ignored configuration, replace its old `image` entry with the example’s `build` settings and rebuild. Preserve unrelated local settings and mounts; follow the concurrent-use and retained-volume safeguards below before removing the old container. If a named development container is already running, verify its mount and concurrent use before using or replacing it. Before rebuilding, record retained volumes by exact name, destination and options in `LOCAL.md`, and explicitly reattach them. Preserve unrelated local configuration. [Testing](TESTING.md)
+On a fresh checkout, copy [the example](.devcontainer/devcontainer.json.example) to the ignored `.devcontainer/devcontainer.json` and open it with a Dev Container client on the Docker host. Keep host launcher details in `LOCAL.md`. The example uses a disposable dependency volume. For an existing ignored configuration, replace its old `image` entry with the example’s `build` settings and rebuild. Preserve unrelated local settings and mounts; follow the concurrent-use and retained-volume safeguards below before removing the old container. If a named development container is already running, verify its mount and concurrent use before using or replacing it. Before rebuilding, record retained volumes by exact name, destination and options in the private retained-volume record, and explicitly reattach them. Preserve unrelated local configuration. [Testing](TESTING.md)
 
 ## Live Container Conventions
 
@@ -64,9 +64,21 @@ Feature, fix, documentation and dependency PRs target `develop`. `main` contains
 
 ### Close Out Work
 
-At PR close or explicit cancellation, check resource ownership and concurrent use before removing task resources. Follow [cleanup](TESTING.md#disposable-test-cleanup). Identify the devcontainer through its launcher or checkout label and verify all mounts. Stop it before removal. Use the launcher teardown only when every anonymous volume is confirmed disposable. Otherwise record retained volumes by exact name, destination and options in ignored `LOCAL.md`, remove the container without `-v`, and remove only the confirmed disposable unused dependency volume. Retain volume records for the next setup and explicitly reattach them. Preserve the checkout, live app and recovery records.
+At PR close or explicit cancellation, check resource ownership and concurrent use before removing task resources. Follow [Docker cleanup at task closeout](#docker-cleanup-at-task-closeout) and [disposable test cleanup](TESTING.md#disposable-test-cleanup). Identify the devcontainer through its launcher or checkout label and verify all mounts. Stop it before removal. Use the launcher teardown only when every anonymous volume is confirmed disposable. Otherwise record retained volumes by exact name, destination and options in the private retained-volume record, remove the container without `-v`, and remove only the confirmed disposable unused dependency volume. Retain volume records for the next setup and explicitly reattach them. Preserve the checkout, live app and recovery records.
 
 Return a clean available task checkout to `develop` and fast-forward it after merge or explicit cancellation. Delete only task branches verified merged (including squash-tree comparison) or explicitly discarded. A closed unmerged PR does not authorize discarding its branch. Preserve unsynchronized work and unrelated branches; report cleanup pending on disconnected clients. Record deployed revisions and verification privately.
+
+## Docker cleanup at task closeout
+
+Apply this checklist after successful validation, failed checks and cancellation.
+Follow the project's teardown timing, active-job checks and deployment gates.
+
+1. Record exact container names and IDs, image tags and IDs, volume names and any isolated builder name in the private task record as resources are created. Keep host setup in the local runbook.
+2. Before removal, confirm task ownership, inspect mounts and check references from running and stopped containers, builds and concurrent work. A name prefix alone does not establish ownership. Defer cleanup if ownership or use is unclear.
+3. Stop and remove task-owned disposable containers, then remove unused task-owned disposable volumes and superseded candidate, test and generated devcontainer images. Remove images by exact recorded tag or ID without forcing removal. Preserve resources needed for pending work and keep live images, persistent data and explicitly retained volumes.
+4. For each rollback tag created, record what it protects and when to review it. Remove a retired fallback only after the owner releases it and the image is verified unused. Retain the recovery record under the project's recovery policy.
+5. Run `docker buildx du --builder <name>` to check cache usage and reclaimable space for the selected builder. Reclaim isolated task cache only after confirming the builder is task-owned and idle. Manage shared cache separately under a builder-scoped maintenance policy with age or size limits and an active-build check. Keep host-wide pruning out of task closeout.
+6. Verify removals and record retained or deferred resources and the reason in the private task handoff.
 
 ## Technical Docs Are Part Of The Work
 
