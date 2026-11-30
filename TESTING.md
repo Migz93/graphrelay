@@ -93,7 +93,7 @@ Assess pending migrations and whether the previous image can use the resulting s
 
 An explicit request to deploy, update or replace live authorizes stopping and recreating the container and resuming existing startup and scheduled work. No separate job confirmation or idle window is required; running jobs may be interrupted. Preserve settings unless the requested change requires otherwise, recording required changes. Use the same deployment method for approved recovery. Preserve the current deployment method and data, recreate only the named service from the exact tested image, and repeat health and relevant configured checks. Follow disposable test cleanup first; deferred configured-test cleanup requires the owner's decision before replacement. A failed required check stops replacement.
 
-The maintainer's nightly Docker backup script selects containers with `backup.enable=true` and archives the host directory associated with the live container name. Apply this label for live deployments enrolled in that backup job. Verify the script selects the actual data directory and assess backup availability separately. Use `--label backup.enable=true` for standalone Docker or `backup.enable: "true"` as a Compose service label. Verify the label after starting an enrolled deployment.
+Preserve deployment-specific labels and follow the local runbook for any host backup integration. Verify the expected labels after startup.
 
 Before removing a superseded image, confirm the private record identifies a usable recovery path. Verify that a compatible image can be retrieved or rebuilt and, if required, that a compatible data backup is available. If the superseded image is the only usable fallback, defer removal and ask the owner how to proceed.
 
