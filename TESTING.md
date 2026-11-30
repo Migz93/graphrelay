@@ -91,9 +91,11 @@ Before stopping or removing live, create a separate `Live recovery` entry in pri
 
 Assess pending migrations and whether the previous image can use the resulting schema. Follow the owner's recorded backup policy; document a compatible recovery path and any unverified steps. Report gaps before replacement and obtain direction if no usable recovery path is established. Data restoration requires owner approval. Retain the recovery record in private storage. For approved recovery, use the recorded settings and a verified compatible image or backup.
 
+Before stopping live, verify the recorded prior image ID resolves locally. Keep that image available until replacement passes verification.
+
 An explicit request to deploy, update or replace live authorizes stopping and recreating the container and resuming existing startup and scheduled work. No separate job confirmation or idle window is required; running jobs may be interrupted. Preserve settings unless the requested change requires otherwise, recording required changes. Use the same deployment method for approved recovery. Preserve the current deployment method and data, recreate only the named service from the exact tested image, and repeat health and relevant configured checks. Follow disposable test cleanup first; deferred configured-test cleanup requires the owner's decision before replacement. A failed required check stops replacement.
 
-Preserve deployment-specific labels and follow the local runbook for any host backup integration. Verify the expected labels after startup.
+Record the expected deployment labels from the live container and any owner-approved changes. Follow the local runbook for host backup integration. Verify those labels after startup.
 
 Before removing a superseded image, confirm the private record identifies a usable recovery path. Verify that a compatible image can be retrieved or rebuilt and, if required, that a compatible data backup is available. If the superseded image is the only usable fallback, defer removal and ask the owner how to proceed.
 
