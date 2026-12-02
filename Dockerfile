@@ -12,6 +12,15 @@ ARG BUILD_CHANNEL=custom
 LABEL org.opencontainers.image.revision=$COMMIT_SHA
 WORKDIR /app
 ENV NODE_ENV=production PORT=9304 DATA_DIR=/config COMMIT_SHA=$COMMIT_SHA BUILD_CHANNEL=$BUILD_CHANNEL
+# Require Debian's fixes for CVE-2026-124851, CVE-2026-85091 and CVE-2025-6020.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libzstd1 zlib1g libpam0g libpam-runtime libpam-modules libpam-modules-bin \
+  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge "1.5.4+dfsg2-5+deb12u1" \
+  && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' zlib1g)" ge "1:1.2.13.dfsg-1+deb12u1" \
+  && for package in libpam0g libpam-runtime libpam-modules libpam-modules-bin; do \
+    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$package")" ge "1.5.2-6+deb12u3" || exit 1; \
+  done \
+  && rm -rf /var/lib/apt/lists/*
 # The runtime starts Node directly. Keep package managers in the build stage only.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
   && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
