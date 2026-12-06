@@ -99,8 +99,11 @@ record the exact known-good commit, ensure it remains reachable from a durable
 Git ref, and verify that the required build inputs are available for the
 deployment platform. If neither path is usable, stop and resolve the gap
 before replacement. Roll back by pulling the recorded GHCR image reference or
-rebuilding from the recorded commit. Do not create rollback tags or retain
-local images or stopped containers solely for rollback.
+rebuilding from the recorded commit. Build inputs can change independently of
+Git, so a rebuild can produce a different image. Verify compatibility with the
+intended data state and smoke-test the exact rebuilt image with disposable
+storage before using it for live recovery. Do not create rollback tags or
+retain local images or stopped containers solely for rollback.
 
 An explicit request to deploy, update or replace live authorizes stopping and recreating the container and resuming existing startup and scheduled work. No separate job confirmation or idle window is required; running jobs may be interrupted. Preserve settings unless the requested change requires otherwise, recording required changes. Use the same deployment method for approved recovery. Preserve the current deployment method and data, recreate only the named service from the exact tested image, and repeat health and relevant configured checks. Follow disposable test cleanup first; deferred configured-test cleanup requires the owner's decision before replacement. A failed required check stops replacement.
 
