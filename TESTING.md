@@ -93,11 +93,12 @@ Assess pending migrations and whether the previous image can use the resulting s
 
 Before stopping live, verify that the recorded settings and secure sources can
 recreate the service. Verify and record a compatible rollback source. For a
-published GHCR image, record its digest and source revision. For a local
-rebuild, record the exact known-good commit, ensure it remains reachable from
-a durable Git ref, and verify that the required build inputs are available for
-the deployment platform. If neither path is usable, stop and resolve the gap
-before replacement. Roll back by pulling the recorded GHCR digest or
+published GHCR image, record its full digest-pinned reference
+(`ghcr.io/owner/image@sha256:...`) and source revision. For a local rebuild,
+record the exact known-good commit, ensure it remains reachable from a durable
+Git ref, and verify that the required build inputs are available for the
+deployment platform. If neither path is usable, stop and resolve the gap
+before replacement. Roll back by pulling the recorded GHCR image reference or
 rebuilding from the recorded commit. Do not create rollback tags or retain
 local images or stopped containers solely for rollback.
 
