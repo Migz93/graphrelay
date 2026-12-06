@@ -87,16 +87,27 @@ Close only task-owned SSH forwards. Remove unused candidate tags only when no li
 
 ### Live Replacement And Verification
 
-Before stopping or removing live, create a separate `Live recovery` entry in private task storage. Record prior and candidate image IDs, the prior image's source revision or registry reference when available, and complete recreation settings: mounts, ports, networks, restart policy, user, environment overrides, command, entrypoint, labels, healthcheck and other host overrides. Reference secure credential sources without copying credentials. For Compose, retain its project settings and complete ordered file list, plus a persistent deployment-local image override outside the checkout with pulls and builds disabled; verify the unique tag resolves to the tested image ID.
+Before stopping or removing live, create a separate `Live recovery` entry in private task storage. Record prior and candidate image IDs, any available source revision or GHCR digest for the prior image, and complete recreation settings: mounts, ports, networks, restart policy, user, environment overrides, command, entrypoint, labels, healthcheck and other host overrides. Reference secure credential sources without copying credentials. For Compose, retain its project settings and complete ordered file list, plus a persistent deployment-local image override outside the checkout with pulls and builds disabled; verify the unique tag resolves to the tested image ID.
 
 Assess pending migrations and whether the previous image can use the resulting schema. Follow the owner's recorded backup policy; document a compatible recovery path and any unverified steps. Report gaps before replacement and obtain direction if no usable recovery path is established. Data restoration requires owner approval. Retain the recovery record in private storage. For approved recovery, use the recorded settings and a verified compatible image or backup.
 
-Before stopping live, verify the recorded prior image ID resolves locally. Verify a usable recovery image source before stopping live. Use a verified immutable registry reference or rebuild path. If the prior image is available only locally, protect its exact ID with a recorded temporary container. Create it without live mounts and leave it stopped. After replacement passes verification and an alternative recovery path is confirmed, remove that container and its disposable storage before cleaning up the image. Get the owner's direction if the temporary container is protecting the only usable recovery image.
+Before stopping live, verify that the recorded settings and secure sources can
+recreate the service. Verify and record a compatible rollback source. For a
+published GHCR image, record its digest and source revision. For a local
+rebuild, record the exact known-good commit, ensure it remains reachable from
+a durable Git ref, and verify that the required build inputs are available for
+the deployment platform. If neither path is usable, stop and resolve the gap
+before replacement. Roll back by pulling the recorded GHCR digest or
+rebuilding from the recorded commit. Do not create rollback tags or retain
+local images or stopped containers solely for rollback.
 
 An explicit request to deploy, update or replace live authorizes stopping and recreating the container and resuming existing startup and scheduled work. No separate job confirmation or idle window is required; running jobs may be interrupted. Preserve settings unless the requested change requires otherwise, recording required changes. Use the same deployment method for approved recovery. Preserve the current deployment method and data, recreate only the named service from the exact tested image, and repeat health and relevant configured checks. Follow disposable test cleanup first; deferred configured-test cleanup requires the owner's decision before replacement. A failed required check stops replacement.
 
 Record the expected deployment labels from the live container and any owner-approved changes. Follow the local runbook for host backup integration. Verify those labels after startup.
 
-Before removing a superseded image, confirm the private record identifies a usable recovery path. Verify that a compatible image can be retrieved or rebuilt and, if required, that a compatible data backup is available. If the superseded image is the only usable fallback, defer removal and ask the owner how to proceed.
+After replacement passes verification, keep the private recovery record and
+confirm the recorded rollback source and any required compatible data backup
+are still available before removing unused superseded task-owned image
+references. Follow [Docker cleanup at task closeout](AGENTS.md#docker-cleanup-at-task-closeout).
 
-Deploy the exact tested candidate for implementation changes that affect the running app, unless the owner stops at validation. Confirm Docker health, HTTP and relevant configured behaviour. Keep private evidence in the task record. Once replacement passes verification, remove unused superseded task-owned image references by following [Docker cleanup at task closeout](AGENTS.md#docker-cleanup-at-task-closeout). Documentation, review and repository-tooling changes by themselves do not trigger replacement.
+Deploy the exact tested candidate for implementation changes that affect the running app, unless the owner stops at validation. Confirm Docker health, HTTP and relevant configured behaviour. Keep private evidence in the task record. Documentation, review and repository-tooling changes by themselves do not trigger replacement.
