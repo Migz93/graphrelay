@@ -4,13 +4,15 @@
 
 **To Do** shows enrolled and unenrolled lists. All available lists are cached on a schedule. Open a list to view its synced titles in alphabetical order, including any GraphRelay prefixes. Completed items stay in a collapsed section. On a grouped list, turn on **Show Groups** to see open items under their group headings with the prefixes hidden. This view defaults to off and remembers your choice for each list in the current browser. An unenrolled list can be viewed, refreshed on demand and cleaned up once through **Duplicates**.
 
-Select **Enroll List** from the list and confirm. Enrollment starts with grouping, title capitalization and automatic cleanup off. Use **List Settings → General** for capitalization, automatic cleanup, the sync override and unenrollment. Use **Grouping** for the profile and prefix style. **Save List Settings** stores the settings and keeps the dialog open. Title changes are applied in the background. Set the default polling interval in **Settings → To Do → General**. Enrolled lists can override it. [Sync](sync.md)
+Select **Enroll List** from the list and confirm. Enrollment starts with grouping, title capitalization and automatic cleanup off. Use **List Settings → General** for capitalization, automatic cleanup, the sync override and unenrollment. Use **Grouping** for the profile, prefix style and **Keep Prefixes on Completed Items**. **Save List Settings** stores the settings and keeps the dialog open. Title changes are applied in the background. Set the default polling interval in **Settings → To Do → General**. Enrolled lists can override it. [Sync](sync.md)
 
 ## Grouping And Formatting
 
 1. In **List Settings → Grouping**, choose a shared profile and select named or numeric prefixes.
 2. Set the list to **Alphabetical** in Microsoft To Do on each device. Named prefixes look like `03 Frozen · Peas`. Number-only prefixes use two digits (`03 · Peas`) or three digits (`003 · Peas`). All items in the same group share its number, based on the group’s position in the profile. Existing numeric prefixes update on the next sync.
 3. In GraphRelay, select an open item to change its group. The saved match lives in the shared profile under **Settings → To Do → Groupings**. Every list using it picks up the rule on its next sync. **Sync Now** runs the current list immediately.
+
+By default, GraphRelay removes its tracked prefixes from completed items on the next sync, including items already completed. Any edits to the name after the prefix are preserved. Turn on **Keep Prefixes on Completed Items** to retain prefixes that are still present. If you reopen an item, GraphRelay groups it again on the next sync when grouping is enabled.
 
 The **Groceries** profile is included. You can create other profiles, reorder groups, change matches and enable singular/plural matching per group. Export profiles by copying their JSON files. [Grouping profile files](grouping-profiles.md)
 

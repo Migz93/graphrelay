@@ -256,6 +256,8 @@ function taskPath(listId: string) {
 const profileKey = (id: string) => "list-profile:" + id;
 const capitalizeItemsKey = (id: string) => "capitalize-items:" + id;
 const capitalizeItems = (id: string) => read(capitalizeItemsKey(id)) === "1";
+const keepCompletedPrefixesKey = (id: string) => "keep-completed-prefixes:" + id;
+const keepCompletedPrefixes = (id: string) => read(keepCompletedPrefixesKey(id)) === "1";
 const intervalKey = (id: string) => "list-interval:" + id;
 const builtInProfile: Profile = { id: "groceries", name: "Groceries", grocery: true, groups: aisles.map(name => ({ name, matches: [] })) };
 const groupingStore = new GroupingStore(resolve(dataDir, "todo", "groupings"));
@@ -301,6 +303,15 @@ if (!read("grouping-files-migrated")) {
   write("grouping-files-migrated", "1");
 }
 
+const settleTitleWrite = db.transaction((listId: string, taskId: string, base: string, applied: string) => {
+  if (base === applied) {
+    db.prepare("DELETE FROM titles WHERE list_id = ? AND task_id = ?").run(listId, taskId);
+  } else {
+    db.prepare("INSERT OR REPLACE INTO titles VALUES (?, ?, ?, ?)").run(listId, taskId, base, applied);
+  }
+  db.prepare("DELETE FROM pending_titles WHERE list_id = ? AND task_id = ?").run(listId, taskId);
+});
+
 function planList(list: Enrolled, tasks: Task[], recoverTitles = false) {
   if (!enrolledList(list.id)) return tasks.map(task => ({
     ...task, base: task.title, aisle: "Other", rank: 0, next: task.title,
@@ -314,8 +325,7 @@ function planList(list: Enrolled, tasks: Task[], recoverTitles = false) {
     if (interrupted?.applied !== task.title) continue;
     originals[task.id] = interrupted;
     if (!recoverTitles) continue;
-    db.prepare("INSERT OR REPLACE INTO titles VALUES (?, ?, ?, ?)").run(list.id, task.id, interrupted.base, interrupted.applied);
-    db.prepare("DELETE FROM pending_titles WHERE list_id = ? AND task_id = ?").run(list.id, task.id);
+    settleTitleWrite(list.id, task.id, interrupted.base, interrupted.applied);
   }
   const profile = listProfile(list);
   return planTitles(tasks, list.mode, profile.groups.map(group => group.name), originals, profileMatcher(profile));
@@ -332,23 +342,21 @@ async function run(list: Enrolled, fullSync: boolean) {
     if (superseded()) return;
     let changed = 0;
     const capitalize = capitalizeItems(list.id);
-    for (const task of planList(list, tasks.filter(task => task.status !== "completed"), true)) {
-      // Format the item name independently of its grouping prefix.
-      const base = capitalize ? capitalizeWords(task.base) : task.base;
-      const next = task.next.slice(0, task.next.length - task.base.length) + base;
+    const keepPrefixes = keepCompletedPrefixes(list.id);
+    for (const task of planList(list, tasks, true)) {
+      const completed = task.status === "completed";
+      if (completed && keepPrefixes) continue;
+      const base = !completed && capitalize ? capitalizeWords(task.base) : task.base;
+      // Completed tasks get only their base title. Open tasks keep the planned prefix.
+      const next = completed ? base : task.next.slice(0, task.next.length - task.base.length) + base;
       if (task.title === next) continue;
       const taskPath = path + "/" + encodeURIComponent(task.id);
       const current = await graph<Task>(taskPath);
       if (superseded()) return;
-      if (current.title !== task.title || current.status === "completed") continue;
+      if (current.title !== task.title || (current.status === "completed") !== completed) continue;
       db.prepare("INSERT OR REPLACE INTO pending_titles VALUES (?, ?, ?, ?)").run(list.id, task.id, base, next);
       await graph(taskPath, { title: next });
-      if (list.mode === "off") {
-        db.prepare("DELETE FROM titles WHERE list_id = ? AND task_id = ?").run(list.id, task.id);
-      } else {
-        db.prepare("INSERT OR REPLACE INTO titles VALUES (?, ?, ?, ?)").run(list.id, task.id, base, next);
-      }
-      db.prepare("DELETE FROM pending_titles WHERE list_id = ? AND task_id = ?").run(list.id, task.id);
+      settleTitleWrite(list.id, task.id, base, next);
       log(list.id, task.title + " → " + next);
       changed++;
     }
@@ -701,6 +709,7 @@ app.get("/api/lists", (_req, res) => {
   const lists = enrolled.map(list => ({
     id: list.id, displayName: list.name, isShared: directory.get(list.id)?.isShared,
     enrolled: true, mode: list.mode, order: listProfile(list).groups.map(group => group.name), profileId: listProfile(list).id, syncMinutes: Number(read(intervalKey(list.id))) || null, autoCleanup: !!list.auto_cleanup, capitalizeItems: capitalizeItems(list.id),
+    keepCompletedPrefixes: keepCompletedPrefixes(list.id),
     unenrollPending: !!read(unenrollKey(list.id)), lastRun: read("last:" + list.id), error: read("error:" + list.id),
   }));
   res.json(lists);
@@ -708,7 +717,7 @@ app.get("/api/lists", (_req, res) => {
 app.get("/api/list-directory", (_req, res) => {
   const enrolled = new Set((db.prepare("SELECT id FROM lists").all() as { id: string }[]).map(list => list.id));
   const lists = localDirectory().filter(list => !enrolled.has(list.id)).map(list => ({
-    ...list, enrolled: false, mode: "off", order: [], autoCleanup: false, capitalizeItems: false,
+    ...list, enrolled: false, mode: "off", order: [], autoCleanup: false, capitalizeItems: false, keepCompletedPrefixes: false,
   }));
   res.json({ lists, directoryReady: read(directoryKey) !== undefined, directoryError, syncing: !!directorySync, connected: !!read("username") });
 });
@@ -821,7 +830,7 @@ app.post("/api/lists/:id/unenroll", async (req, res) => {
       for (const table of ["titles", "pending_titles", "activity"]) {
         db.prepare("DELETE FROM " + table + " WHERE list_id = ?").run(list.id);
       }
-      for (const key of [unenrollKey(list.id), settingsSyncKey(list.id), profileKey(list.id), intervalKey(list.id), capitalizeItemsKey(list.id), "snapshot:" + list.id, "last:" + list.id, "error:" + list.id]) {
+      for (const key of [unenrollKey(list.id), settingsSyncKey(list.id), profileKey(list.id), intervalKey(list.id), capitalizeItemsKey(list.id), keepCompletedPrefixesKey(list.id), "snapshot:" + list.id, "last:" + list.id, "error:" + list.id]) {
         db.prepare("DELETE FROM state WHERE key = ?").run(key);
       }
     })();
@@ -837,7 +846,7 @@ app.post("/api/lists/:id/unenroll", async (req, res) => {
 app.put("/api/lists/:id", (req, res) => {
   const list = enrolledList(req.params.id);
   if (!list) { res.sendStatus(404); return; }
-  const { mode, profileId, autoCleanup, syncMinutes, capitalizeItems: capitalize } = req.body ?? {};
+  const { mode, profileId, autoCleanup, syncMinutes, capitalizeItems: capitalize, keepCompletedPrefixes: keepPrefixes } = req.body ?? {};
   if (!modes.includes(mode) || !profiles().some(profile => profile.id === profileId)
     || typeof autoCleanup !== "boolean" || (syncMinutes !== null && !pollingOptions.includes(syncMinutes))) {
     res.status(400).json({ error: "Choose a valid grouping profile, prefix style and sync interval." });
@@ -847,14 +856,20 @@ app.put("/api/lists/:id", (req, res) => {
     res.status(400).json({ error: "Choose whether to capitalize item names." });
     return;
   }
+  if (keepPrefixes !== undefined && typeof keepPrefixes !== "boolean") {
+    res.status(400).json({ error: "Choose whether to keep prefixes on completed items." });
+    return;
+  }
   if (read(unenrollKey(list.id))) { res.status(409).json({ error: "Finish unenrolling this list before changing its settings." }); return; }
   const updateTitles = mode !== list.mode
     || (mode !== "off" && profileId !== (read(profileKey(list.id)) ?? "groceries"))
-    || (capitalize !== undefined && capitalize !== capitalizeItems(list.id));
+    || (capitalize !== undefined && capitalize !== capitalizeItems(list.id))
+    || (keepPrefixes !== undefined && keepPrefixes !== keepCompletedPrefixes(list.id));
   db.transaction(() => {
     db.prepare("UPDATE lists SET mode = ?, auto_cleanup = ? WHERE id = ?").run(mode, Number(autoCleanup), list.id);
     write(profileKey(list.id), profileId);
     if (capitalize !== undefined) write(capitalizeItemsKey(list.id), capitalize ? "1" : "0");
+    if (keepPrefixes !== undefined) write(keepCompletedPrefixesKey(list.id), keepPrefixes ? "1" : "0");
     write(intervalKey(list.id), syncMinutes === null ? "" : String(syncMinutes));
     if (updateTitles) write(settingsSyncKey(list.id), randomBytes(16).toString("hex"));
   })();
@@ -878,7 +893,7 @@ app.get("/api/lists/:id", (req, res) => {
     id: list.id, displayName: list.name, isShared: localDirectory().find(value => value.id === list.id)?.isShared,
     enrolled, mode: list.mode, order: enrolled ? listProfile(list).groups.map(group => group.name) : [],
     profileId: enrolled ? listProfile(list).id : "groceries", syncMinutes: Number(read(intervalKey(list.id))) || null,
-    autoCleanup: !!list.auto_cleanup, capitalizeItems: capitalizeItems(list.id), unenrollPending: !!read(unenrollKey(list.id)),
+    autoCleanup: !!list.auto_cleanup, capitalizeItems: capitalizeItems(list.id), keepCompletedPrefixes: keepCompletedPrefixes(list.id), unenrollPending: !!read(unenrollKey(list.id)),
     lastRun: enrolled ? read("last:" + list.id) : readSnapshot(list.id)?.syncedAt, error: read("error:" + list.id),
   });
 });

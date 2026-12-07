@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -55,6 +56,20 @@ test("sync discovers editable shared entries, protects stale drafts and remember
   type ApiProfile = Profile & { revision: string };
   const profiles = () => get<ApiProfile[]>("grouping-profiles");
   for (const id of ["first", "second", "disabled", "unenrolled"]) await sync(id);
+  assert.equal((await get<{ keepCompletedPrefixes: boolean }>("lists/first")).keepCompletedPrefixes, false);
+  const completed = async (id: string) =>
+    (await get<{ completed: { id: string; title: string }[] }>("lists/" + id + "/items")).completed;
+  assert.deepEqual(Object.fromEntries((await completed("first")).map(item => [item.id, item.title])), {
+    done: "Edited completed item", untracked: "02 Other · Personal title", restored: "Already restored",
+  });
+  const db = new Database(join(dir, "graphrelay.db"), { readonly: true });
+  try {
+    for (const table of ["titles", "pending_titles"]) {
+      assert.deepEqual(db.prepare(`SELECT task_id FROM ${table} WHERE list_id = ? AND task_id IN ('done', 'restored')`).all("first"), []);
+    }
+  } finally {
+    db.close();
+  }
   const initial = (await profiles()).find(profile => profile.id === "sample")!;
   assert.deepEqual(initial.groups[1].defaultMatches, ["star fruit"]);
   await Promise.all([sync("first"), sync("second")]);
@@ -80,6 +95,30 @@ test("sync discovers editable shared entries, protects stale drafts and remember
     assert.equal(item.aisle, "Produce");
     assert.equal(item.title, id === "first" ? "01 Produce · Star fruit 500g" : "01 · Star fruit 500g");
   }
+  async function setKeepPrefixes(value: unknown, expected: number) {
+    const response = await fetch(base + "/api/lists/second", { method: "PUT", headers,
+      body: JSON.stringify({ mode: "number-2", profileId: "sample", autoCleanup: false, syncMinutes: null, keepCompletedPrefixes: value }) });
+    assert.equal(response.status, expected);
+  }
+  async function setTaskStatus(list: string, status: "completed" | "notStarted") {
+    const updated = once(server, "message", { signal: AbortSignal.timeout(5_000) });
+    server.send({ action: "status", list, status });
+    assert.deepEqual(await updated, ["status-updated", undefined]);
+    await sync(list);
+  }
+  await setKeepPrefixes("false", 400);
+  await setKeepPrefixes(true, 204);
+  assert.equal((await get<{ keepCompletedPrefixes: boolean }>("lists/second")).keepCompletedPrefixes, true);
+  await setTaskStatus("second", "completed");
+  assert.equal((await completed("second")).find(item => item.id === "open")?.title, "01 · Star fruit 500g");
+  await setTaskStatus("first", "completed");
+  assert.equal((await completed("first")).find(item => item.id === "open")?.title, "Star fruit 500g");
+  await setKeepPrefixes(false, 204);
+  await sync("second");
+  assert.equal((await completed("second")).find(item => item.id === "open")?.title, "Star fruit 500g");
+  await setTaskStatus("second", "notStarted");
+  const reopened = await get<{ items: { id: string; title: string }[] }>("lists/second/items");
+  assert.equal(reopened.items.find(item => item.id === "open")?.title, "01 · Star fruit 500g");
   current = (await profiles()).find(profile => profile.id === "sample")!;
   assert.deepEqual(current.groups[0].matches, ["star fruit"]);
   assert.deepEqual(current.groups[1].matches, ["dragon fruit"]);
