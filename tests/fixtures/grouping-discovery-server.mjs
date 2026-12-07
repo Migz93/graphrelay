@@ -14,6 +14,13 @@ for (const [id, mode] of [["first", "named"], ["second", "number-2"], ["disabled
   db.prepare("INSERT INTO lists VALUES (?, ?, ?, '[]')").run(id, id, mode);
   save.run("list-profile:" + id, "sample");
 }
+db.exec(`
+  CREATE TABLE titles (list_id TEXT, task_id TEXT, base TEXT, applied TEXT, PRIMARY KEY(list_id, task_id));
+  CREATE TABLE pending_titles (list_id TEXT, task_id TEXT, base TEXT, applied TEXT, PRIMARY KEY(list_id, task_id));
+  INSERT INTO titles VALUES ('first', 'done', 'Completed item', '02 Other · Completed item');
+  INSERT INTO titles VALUES ('first', 'restored', 'Already restored', '02 Other · Already restored');
+  INSERT INTO pending_titles VALUES ('first', 'restored', 'Already restored', 'Already restored');
+`);
 db.close();
 ConfidentialClientApplication.prototype.getTokenCache = () => ({ getAccountByHomeId: async () => ({ homeAccountId: "fixture" }) });
 ConfidentialClientApplication.prototype.acquireTokenSilent = async () => ({ accessToken: "fixture" });
@@ -21,7 +28,16 @@ const tasks = new Map(["first", "second", "disabled", "unenrolled"].map(id => [i
   { id: "open", title: id === "disabled" || id === "unenrolled" ? id + " unknown" : "Star fruit 500g", status: "notStarted" },
   { id: "done", title: "Completed unknown", status: "completed" },
 ]]));
+tasks.get("first").find(task => task.id === "done").title = "02 Other · Edited completed item";
+tasks.get("first").push(
+  { id: "untracked", title: "02 Other · Personal title", status: "completed" },
+  { id: "restored", title: "Already restored", status: "completed" },
+);
 process.on("message", message => {
+  if (message.action === "status") {
+    tasks.get(message.list).find(task => task.id === "open").status = message.status;
+    process.send("status-updated");
+  }
   if (message === "short-name") {
     tasks.get("second").push({ id: "short", title: "s", status: "notStarted" });
     process.send("short-added");

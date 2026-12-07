@@ -22,7 +22,7 @@ type Session = { configured: boolean } & ({ signedIn: false } | { signedIn: true
 type List = {
   id: string; displayName: string; isShared: boolean; isOwner: boolean;
   enrolled: boolean; mode: string; order: string[]; lastRun?: string; error?: string;
-  unenrollPending?: boolean; autoCleanup: boolean; capitalizeItems: boolean; profileId: string; syncMinutes: number | null;
+  unenrollPending?: boolean; autoCleanup: boolean; capitalizeItems: boolean; keepCompletedPrefixes: boolean; profileId: string; syncMinutes: number | null;
 };
 type Activity = { created: string; message: string };
 
@@ -388,6 +388,7 @@ function ListSettings({ list, refresh, close }: { list: List; refresh: () => Pro
   const [confirmUnenroll, setConfirmUnenroll] = useState(false);
   const [mode, setMode] = useState(list.mode);
   const [profileId, setProfileId] = useState(list.profileId);
+  const [keepCompletedPrefixes, setKeepCompletedPrefixes] = useState(list.keepCompletedPrefixes ?? false);
   const [capitalizeItems, setCapitalizeItems] = useState(list.capitalizeItems ?? false);
   const [autoCleanup, setAutoCleanup] = useState(list.autoCleanup);
   const [syncMinutes, setSyncMinutes] = useState(String(list.syncMinutes ?? ""));
@@ -425,7 +426,7 @@ function ListSettings({ list, refresh, close }: { list: List; refresh: () => Pro
     clearFeedback();
     setBusy(true);
     try {
-      await api(path, "PUT", { mode, profileId, autoCleanup, capitalizeItems, syncMinutes: syncMinutes ? Number(syncMinutes) : null });
+      await api(path, "PUT", { mode, profileId, autoCleanup, capitalizeItems, keepCompletedPrefixes, syncMinutes: syncMinutes ? Number(syncMinutes) : null });
       showFeedback(true);
       void refresh().catch(() => undefined);
     } catch (error) {
@@ -473,6 +474,7 @@ function ListSettings({ list, refresh, close }: { list: List; refresh: () => Pro
                 </SelectInput>
               </label>
             </>}
+            <SettingToggle label="Keep Prefixes on Completed Items" hint="When off, the next sync removes GraphRelay prefixes from completed items, including items already completed." checked={keepCompletedPrefixes} onChange={setKeepCompletedPrefixes} />
           </>}
         </fieldset>
         <div className="flex flex-wrap gap-2">
